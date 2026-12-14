@@ -1,0 +1,77 @@
+name: Sign-off check
+
+# Every commit must be signed off, certifying the Developer's Certificate of
+# Origin, by a real identity:
+# https://docs.cilium.io/en/stable/contributing/development/contributing_guide/#dev-coo
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  sign-off:
+    name: Check commits are signed off with a real email address
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, so that the PR's commits can be listed from the
+          # merge commit's two parents: the base branch and the PR.
+          fetch-depth: 0
+
+      # Bots are not exempt: Renovate signs off its commits (:gitSignOff in
+      # .github/renovate.json5).
+      - name: Check every commit has a Signed-off-by line
+        shell: bash
+        run: |
+          missing_sign_off=false
+
+          # The PR's commits: reachable from the PR, not from the base branch.
+          for commit in $(git rev-list HEAD^1..HEAD^2); do
+            # One Signed-off-by value per line, e.g. "Jane Doe <jane@example.com>".
+            sign_offs=$(git show --no-patch --format='%(trailers:key=Signed-off-by,valueonly)' "$commit")
+
+            if [[ -z "$sign_offs" ]]; then
+              git show --no-patch --format='  %h %s' "$commit"
+              missing_sign_off=true
+            fi
+          done
+
+          if [[ "$missing_sign_off" == true ]]; then
+            echo '::error::The commits listed above have no Signed-off-by line. Add one with git commit --amend --signoff, or git rebase --signoff for several commits.'
+            exit 1
+          fi
+
+      # The rules of the "Validate authors" step of cilium/cilium's
+      # .github/workflows/lint-bpf-checks.yaml, with the same exemptions and
+      # messages. It greps the whole git log output; this step only greps the
+      # fields each rule is about, so that a commit message mentioning authors
+      # and no-reply addresses doesn't fail, and ignores case in both.
+      - name: Validate authors
+        shell: bash
+        run: |
+          range=${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+
+          # One per line, e.g. "Jane Doe <jane@example.com>". git matches the
+          # trailer key in any case, e.g. Signed-Off-By.
+          sign_offs=$(git log --format='%(trailers:key=Signed-off-by,valueonly)' "$range")
+          authors=$(git log --format='%an <%ae>%n%(trailers:key=Co-authored-by,valueonly)' "$range")
+
+          if echo "$sign_offs" \
+             | grep -v -e 'renovate\[bot\]' -e 'noreply@cilium.io' \
+             | grep -i 'noreply'; \
+          then
+            echo "Please use a real email address for your Signed-off-by."
+            exit 1
+          fi
+          if echo "$authors" \
+             | grep -v -e 'renovate\[bot\]' -e 'noreply@cilium.io' \
+             | grep -i 'noreply'; \
+          then
+            echo "Please use a real email address for all authors. Generative AI tools can not author or sign off contributions."
+            exit 1
+          fi
