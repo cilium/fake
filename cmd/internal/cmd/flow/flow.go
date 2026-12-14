@@ -122,7 +122,7 @@ func runFlows(p *printer.Printer) error {
 	}
 
 	nodesIPs := make([]node, opts.nodesCount)
-	for i := 0; i < len(nodesIPs); i++ {
+	for i := range nodesIPs {
 		nodesIPs[i] = node{
 			name: fake.K8sNodeName(),
 			ip: &flowpb.IP{
