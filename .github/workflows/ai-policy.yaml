@@ -1,0 +1,120 @@
+name: AI policy checks
+
+# Enforces the rules of AGENTS.md and the Cilium AI policy:
+# https://github.com/cilium/community/blob/main/AI-POLICY.md
+#
+# Every job runs on every event, label changes included. A job skipped on a
+# later run would count as passing and hide an earlier failure.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  commit-ail:
+    name: Check commit messages state their AIL
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, so that the PR's commits can be listed from the
+          # merge commit's two parents: the base branch and the PR.
+          fetch-depth: 0
+
+      - name: Check every commit not authored by a bot contains AIL:N
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          missing_ail=false
+
+          # The PR's commits: reachable from the PR, not from the base branch.
+          for commit in $(git rev-list HEAD^1..HEAD^2); do
+            # The GitHub account of the commit author. gh prints nothing when
+            # the author's email belongs to no account.
+            author_login=$(gh api "repos/$REPO/commits/$commit" --jq '.author.login')
+
+            # Bots such as Renovate don't use generative AI and are exempt.
+            # GitHub bot logins end in [bot], e.g. renovate[bot].
+            if [[ "$author_login" == *'[bot]' ]]; then
+              continue
+            fi
+
+            message=$(git show --no-patch --format='%B' "$commit")
+            if ! grep --quiet --word-regexp --extended-regexp 'AIL:[0-6]' <<<"$message"; then
+              git show --no-patch --format='  %h %s' "$commit"
+              missing_ail=true
+            fi
+          done
+
+          if [[ "$missing_ail" == true ]]; then
+            echo '::error::The commits listed above do not state their AI Influence Level. Add AIL:N (N from 0 to 6) to each commit message, e.g. "This commit was prepared with AIL:2."'
+            exit 1
+          fi
+
+  pr-ail-label:
+    name: Check the PR has one AIL label
+    # Bots such as Renovate don't use generative AI and are exempt.
+    if: ${{ !endsWith(github.event.pull_request.user.login, '[bot]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the PR has exactly one ail:N label
+        shell: bash
+        run: |
+          # One label name per line.
+          jq --raw-output '.pull_request.labels[].name' "$GITHUB_EVENT_PATH" > labels.txt
+          ail_label_count=$(awk '/^ail:[0-6]$/ { count++ } END { print count + 0 }' labels.txt)
+
+          if [[ "$ail_label_count" -eq 0 ]]; then
+            echo '::error::The PR has no ail:N label. A maintainer adds the label matching the AI Influence Level stated in the PR description.'
+            exit 1
+          fi
+          if [[ "$ail_label_count" -gt 1 ]]; then
+            grep --line-regexp --extended-regexp 'ail:[0-6]' labels.txt | sed 's/^/  /'
+            echo '::error::The PR has more than one ail:N label, listed above. Keep only the one matching its AI Influence Level.'
+            exit 1
+          fi
+
+  human-review:
+    name: Check human review markers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # cilium/cilium enforces the same rule in lint-human-review.yaml, by
+      # checking only the lines a change adds. Here every PR runs this check,
+      # so no marker ever reaches the base branch: the PR's merge commit must
+      # contain none at all.
+      - name: Check for human review markers
+        shell: bash
+        run: |
+          # Keep the search string split so it does not match this workflow.
+          marker='This file was not reviewed by a human'
+          marker+=' before submission'
+
+          markers_found=false
+
+          if git grep --files-with-matches --fixed-strings "$marker" -- ':(exclude)AGENTS.md'; then
+            markers_found=true
+          fi
+
+          # AGENTS.md states the rule, so the marker is part of its text. A
+          # marker added to AGENTS.md itself is at the top, on its first line.
+          agents_md_first_line=$(head --lines=1 AGENTS.md)
+          if grep --quiet --fixed-strings "$marker" <<<"$agents_md_first_line"; then
+            echo 'AGENTS.md'
+            markers_found=true
+          fi
+
+          if [[ "$markers_found" == true ]]; then
+            echo '::error::Human review markers were found in the files listed above. Review each file and remove its marker.'
+            exit 1
+          fi
