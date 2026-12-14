@@ -4,6 +4,8 @@
 package flow
 
 import (
+	"maps"
+
 	flowpb "github.com/cilium/cilium/api/v1/flow"
 )
 
@@ -60,9 +62,7 @@ func WithEndpointLabels(labels []string) EndpointOption {
 func WithEndpointWorkloads(workloads map[string]string) EndpointOption {
 	return funcEndpointOption(func(o *endpointOptions) {
 		o.workloads = make(map[string]string, len(workloads))
-		for name, kind := range workloads {
-			o.workloads[name] = kind
-		}
+		maps.Copy(o.workloads, workloads)
 	})
 }
 

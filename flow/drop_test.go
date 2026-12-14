@@ -52,14 +52,7 @@ func Test_DropReason(t *testing.T) {
 			}
 
 			if len(opts.set) > 0 {
-				found := false
-				for _, reason := range opts.set {
-					if dropReason == reason {
-						found = true
-						break
-					}
-				}
-				assert.True(t, found)
+				assert.Contains(t, opts.set, dropReason)
 			}
 
 			nonDrop, count := 0, 10000
