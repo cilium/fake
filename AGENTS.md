@@ -60,6 +60,8 @@ Commits MUST NOT be attributed to models, because they aren't humans. Commit aut
 
 Every commit message MUST state its AIL as `AIL:N`, with N from 0 to 6, for example "This commit was prepared with AIL:2." CI fails on commits without one. Agents MUST NOT pick the level on the user's behalf: the user decides it.
 
+Commits need a `Signed-off-by:` from a real identity. Only a real person can sign off a commit. An agent MUST NOT add a sign-off on its own or on anyone else's behalf. It leaves that line to the human who reviews and submits the work. CI fails on commits without a `Signed-off-by:` line, and on commits whose sign-off or author uses a no-reply email address, an AI `Co-Authored-By: ... <noreply@...>` trailer included.
+
 ### Repository layout
 
 This repository holds three Go modules, each with its own `go.mod`:
