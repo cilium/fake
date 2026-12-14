@@ -28,7 +28,13 @@
     'main',
   ],
   postUpdateOptions: [
-    'gomodTidy',
+    // cmd/go.mod replaces github.com/cilium/fake and github.com/cilium/fake/flow
+    // with the local directories, and flow/go.mod replaces github.com/cilium/fake,
+    // so their module graphs include the go.mod of the modules they replace.
+    // gomodTidyAll runs `go mod tidy` in the updated module and then in every
+    // module that replaces it locally, so that an update to flow/go.mod alone
+    // also re-tidies cmd/go.mod. It implies gomodTidy.
+    'gomodTidyAll',
   ],
   packageRules: [
     {
