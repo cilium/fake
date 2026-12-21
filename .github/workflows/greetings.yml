@@ -20,4 +20,4 @@ jobs:
     if: >
       contains(fromJSON('["FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE"]'),
       github.event.pull_request.author_association || github.event.issue.author_association)
-    uses: cilium/cilium/.github/workflows/reusable-greetings.yml@main
+    uses: cilium/cilium/.github/workflows/reusable-greetings.yml@c654121f77d16598b823da51910ba7219ab9a1de # main
